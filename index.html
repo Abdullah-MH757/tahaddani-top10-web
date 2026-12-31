@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ساحة التحدي والتوب 10</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --muted: #94a3b8;
+      --text: #f8fafc;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); }
+    header {
+      display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;
+      padding: 14px 20px; background: #020617; border-bottom: 1px solid #334155;
+    }
+    .nav { display: flex; flex-wrap: wrap; gap: 8px; }
+    button, input, select, textarea {
+      border-radius: 8px; border: 1px solid #475569; padding: 9px 12px; font-size: 14px;
+    }
+    button { background: var(--accent); color: #020617; font-weight: 700; cursor: pointer; border: none; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.warn { background: var(--warn); color: #020617; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.ok { background: var(--ok); color: #020617; }
+    input, select, textarea { background: #0f172a; color: var(--text); width: 100%; }
+    main { max-width: 1100px; margin: 20px auto; padding: 0 16px; display: grid; gap: 16px; }
+    .card { background: var(--card); border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .hidden { display: none !important; }
+    .timer { font-size: 40px; font-weight: 900; text-align: center; padding: 10px; border-radius: 10px; background: #020617; }
+    .board { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; }
+    .slot { padding: 12px; border-radius: 10px; border: 1px solid #475569; background: #0f172a; text-align: center; cursor: pointer; }
+    .slot.revealed { border-color: var(--ok); background: #052e16; }
+    .slot.trap { border-color: var(--danger); background: #450a0a; }
+    .score-bar { display: flex; gap: 12px; justify-content: space-between; font-size: 18px; font-weight: 700; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; background: #334155; font-size: 12px; }
+    img, video { max-width: 100%; border-radius: 10px; margin-top: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { border-bottom: 1px solid #334155; padding: 8px; text-align: right; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>ساحة التحدي والتوب 10</strong>
+      <span id="userBadge" class="badge">غير مسجل</span>
+    </div>
+    <div class="nav">
+      <button class="secondary" onclick="showTab('auth')">الدخول</button>
+      <button class="secondary" onclick="showTab('setup')">إعداد الجلسة</button>
+      <button class="secondary" onclick="showTab('play')">اللعب</button>
+      <button class="secondary" onclick="showTab('builder')">أسئلتي الخاصة</button>
+      <button id="adminNavBtn" class="secondary hidden" onclick="showTab('admin')">لوحة الأدمن</button>
+      <button class="secondary" onclick="showTab('history')">الألعاب السابقة</button>
+      <button id="logoutBtn" class="danger hidden" onclick="logout()">خروج</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- تسجيل الدخول -->
+    <section id="tab-auth" class="card">
+      <h2>تسجيل الدخول / إنشاء حساب</h2>
+      <p style="color:var(--muted)">اختر بوابة الدخول. صلاحية الأدمن تُتحقق فعليًا من قاعدة البيانات (عمود <code>role</code>).</p>
+      <div class="grid-2">
+        <div class="card">
+          <h3>دخول مستخدم عادي</h3>
+          <label>البريد الإلكتروني</label>
+          <input id="authEmail" type="email" placeholder="name@example.com" />
+          <label style="margin-top:8px;display:block">كلمة المرور</label>
+          <input id="authPassword" type="password" placeholder="••••••••" />
+          <div style="display:flex;gap:8px;margin-top:12px">
+            <button onclick="login('user')">دخول مستخدم</button>
+            <button class="secondary" onclick="signup()">حساب جديد</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>بوابة الأدمن</h3>
+          <p style="color:var(--muted)">سجّل بنفس البريد وكلمة المرور لحساب الأدمن المعتمد في Supabase.</p>
+          <button class="warn" onclick="login('admin')">دخول كأدمن</button>
+        </div>
+      </div>
+      <p id="authMsg" style="color:var(--accent)"></p>
+    </section>
+
+    <!-- إعداد الجلسة -->
+    <section id="tab-setup" class="card hidden">
+      <h2>إعداد الجلسة</h2>
+      <div class="grid-2">
+        <div>
+          <label>اسم الفريق 1</label>
+          <input id="team1Name" value="الفريق الأول" />
+        </div>
+        <div>
+          <label>اسم الفريق 2</label>
+          <input id="team2Name" value="الفريق الثاني" />
+        </div>
+        <div>
+          <label>نظام الجولة</label>
+          <select id="presetSelect">
+            <option value="3x3">تشكيلة 3+3 (3 فئات 6 أسئلة + 3 توب 10)</option>
+            <option value="custom_mix">مزج حر</option>
+          </select>
+        </div>
+        <div>
+          <label>مصدر الأسئلة</label>
+          <select id="sourceSelect">
+            <option value="admin">رسمية (الأدمن)</option>
+            <option value="user">أسئلتي الخاصة</option>
+          </select>
+        </div>
+      </div>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+        <button onclick="loadCategories()">تحديث الفئات</button>
+        <button class="ok" onclick="startGradedRound()">بدء طور الـ 6 أسئلة (1:20)</button>
+        <button class="warn" onclick="startTop10Round()">بدء طور التوب 10 (45 ثانية)</button>
+      </div>
+      <div id="setupCategories" class="board"></div>
+    </section>
+
+    <!-- شاشة اللعب -->
+    <section id="tab-play" class="card hidden">
+      <div class="score-bar">
+        <div><span id="t1Label">الفريق الأول</span>: <span id="t1Score">0</span></div>
+        <div>الدور الحالي: <span id="activeTeamBadge" class="badge">الفريق 1</span></div>
+        <div><span id="t2Label">الفريق الثاني</span>: <span id="t2Score">0</span></div>
+      </div>
+
+      <div style="margin-top:14px">
+        <div id="timerDisplay" class="timer">01:20</div>
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:10px">
+          <button id="toggleTimerBtn" onclick="toggleTimer()">إيقاف / استئناف</button>
+          <button class="secondary" onclick="switchTeam()">نقل الدور للفريق الثاني</button>
+          <button id="revealAnswerBtn" class="ok hidden" onclick="revealGradedAnswer()">إظهار الإجابة</button>
+          <button id="wrongTop10Btn" class="danger hidden" onclick="wrongTop10Answer()">إجابتك خطأ</button>
+          <button class="secondary" onclick="saveSessionHistory()">حفظ النتيجة في السجل</button>
+        </div>
+      </div>
+
+      <div id="gradedStage" class="card hidden" style="margin-top:14px">
+        <h3 id="gradedTitle">طور الـ 6 أسئلة</h3>
+        <div id="gradedButtons" class="board"></div>
+        <div id="gradedQuestionBox" class="card hidden" style="margin-top:12px">
+          <p id="gradedQText" style="font-size:18px;font-weight:700"></p>
+          <div id="gradedMedia"></div>
+          <p id="gradedAText" class="hidden" style="color:var(--ok);font-size:18px;margin-top:10px"></p>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button class="ok" onclick="awardGraded(true)">احتساب النقاط</button>
+            <button class="danger" onclick="awardGraded(false)">رفض / إغلاق</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="top10Stage" class="card hidden" style="margin-top:14px">
+        <h3 id="top10Title">طور التوب 10 (10 صحيحة + 3 فخاخ: -100 / -200 / -300)</h3>
+        <div id="top10Media"></div>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <input id="top10Guess" placeholder="اكتب إجابة أو اضغط على خانة للحكم..." />
+          <button onclick="checkTop10Guess()">تحقق</button>
+        </div>
+        <div id="top10Board" class="board"></div>
+      </div>
+    </section>
+
+    <!-- أسئلة المستخدم الخاصة -->
+    <section id="tab-builder" class="card hidden">
+      <h2>إضافة أسئلتي الخاصة داخل تصنيفات الأدمن</h2>
+      <p style="color:var(--muted)">لا يمكنك تعديل أو حذف أسئلة الأدمن الرسمية.</p>
+      <div class="grid-2">
+        <div>
+          <label>التصنيف (من إضافة الأدمن)</label>
+          <select id="userCatSelect"></select>
+        </div>
+        <div>
+          <label>الترتيب (1 إلى 6)</label>
+          <input id="userOrder" type="number" min="1" max="6" value="1" />
+        </div>
+        <div>
+          <label>النقاط</label>
+          <input id="userPoints" type="number" value="200" />
+        </div>
+        <div>
+          <label>رابط صورة أو مقطع (اختياري)</label>
+          <input id="userMediaUrl" placeholder="https://..." />
+        </div>
+      </div>
+      <label style="margin-top:8px;display:block">السؤال</label>
+      <input id="userQText" placeholder="اكتب سؤالك لأخوياك" />
+      <label style="margin-top:8px;display:block">الإجابة</label>
+      <input id="userAText" placeholder="اكتب الإجابة" />
+      <button style="margin-top:12px" onclick="saveUserQuestion()">حفظ سؤالي الخاص</button>
+      <p id="builderMsg" style="color:var(--accent)"></p>
+    </section>
+
+    <!-- لوحة الأدمن -->
+    <section id="tab-admin" class="card hidden">
+      <h2>لوحة الأدمن</h2>
+      <div class="grid-2">
+        <div class="card">
+          <h3>إضافة تصنيف جديد</h3>
+          <input id="adminCatName" placeholder="مثال: كورة، أفلام، ذكريات" />
+          <button style="margin-top:10px" onclick="addCategory()">إضافة التصنيف</button>
+        </div>
+        <div class="card">
+          <h3>إضافة سؤال (طور الـ 6 أسئلة)</h3>
+          <select id="adminCatSelect"></select>
+          <input id="adminOrder" type="number" min="1" max="6" value="1" style="margin-top:8px" />
+          <input id="adminPoints" type="number" value="200" style="margin-top:8px" />
+          <input id="adminQ" placeholder="السؤال" style="margin-top:8px" />
+          <input id="adminA" placeholder="الإجابة" style="margin-top:8px" />
+          <input id="adminMedia" placeholder="رابط صورة أو فيديو (اختياري)" style="margin-top:8px" />
+          <button style="margin-top:10px" onclick="addAdminGraded()">حفظ السؤال الرسمي</button>
+        </div>
+      </div>
+      <p id="adminMsg" style="color:var(--accent)"></p>
+    </section>
+
+    <!-- الألعاب السابقة -->
+    <section id="tab-history" class="card hidden">
+      <h2>الألعاب السابقة</h2>
+      <table>
+        <thead>
+          <tr><th>التاريخ</th><th>النظام</th><th>الفريق 1</th><th>الفريق 2</th></tr>
+        </thead>
+        <tbody id="historyBody"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script src="./config.js"></script>
+  <script>
+    const sb = supabase.createClient(window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey);
+    let currentUser = null, currentRole = 'user';
+    let activeTeam = 1, scores = [0, 0];
+    let timerSeconds = 80, timerInterval = null, timerPaused = false, timerMode = 'graded';
+    let gradedList = [], currentGraded = null, gradedExpired = false;
+    let top10Entries = [], top10CurrentId = null;
+
+    function showTab(name) {
+      document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
+      document.getElementById('tab-' + name).classList.remove('hidden');
+      if (name === 'setup' || name === 'builder' || name === 'admin') loadCategories();
+      if (name === 'history') loadHistory();
+    }
+
+    async function signup() {
+      const email = authEmail.value.trim(), password = authPassword.value;
+      const { error } = await sb.auth.signUp({ email, password });
+      authMsg.textContent = error ? error.message : 'تم إنشاء الحساب. تحقق من بريدك إن لزم ثم سجل دخول.';
+    }
+
+    async function login(portal) {
+      const email = authEmail.value.trim(), password = authPassword.value;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) { authMsg.textContent = error.message; return; }
+      currentUser = data.user;
+      const { data: prof } = await sb.from('profiles').select('role').eq('id', currentUser.id).single();
+      currentRole = prof?.role || 'user';
+      if (portal === 'admin' && currentRole !== 'admin') {
+        authMsg.textContent = 'هذا الحساب ليس أدمن في قاعدة البيانات.';
+        return;
+      }
+      updateAuthUI();
+      showTab('setup');
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+      currentUser = null; currentRole = 'user';
+      updateAuthUI();
+      showTab('auth');
+    }
+
+    function updateAuthUI() {
+      const logged = !!currentUser;
+      userBadge.textContent = logged ? `${currentUser.email} (${currentRole})` : 'غير مسجل';
+      logoutBtn.classList.toggle('hidden', !logged);
+      adminNavBtn.classList.toggle('hidden', currentRole !== 'admin');
+    }
+
+    async function loadCategories() {
+      const { data } = await sb.from('categories').select('*').order('name');
+      const cats = data || [];
+      [userCatSelect, adminCatSelect].forEach(sel => {
+        if (!sel) return;
+        sel.innerHTML = cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+      });
+      setupCategories.innerHTML = cats.map(c => `<div class="slot">${c.name}</div>`).join('');
+    }
+
+    async function addCategory() {
+      const { error } = await sb.from('categories').insert({ name: adminCatName.value.trim(), created_by: currentUser.id });
+      adminMsg.textContent = error ? error.message : 'تمت إضافة التصنيف.';
+      loadCategories();
+    }
+
+    async function addAdminGraded() {
+      const { error } = await sb.from('graded_questions').insert({
+        category_id: adminCatSelect.value,
+        owner_type: 'admin',
+        owner_id: currentUser.id,
+        difficulty_order: Number(adminOrder.value),
+        points: Number(adminPoints.value),
+        question_text: adminQ.value.trim(),
+        answer_text: adminA.value.trim(),
+        media_url: adminMedia.value.trim() || null,
+        media_type: adminMedia.value.trim() ? 'image' : 'none'
+      });
+      adminMsg.textContent = error ? error.message : 'تم حفظ السؤال الرسمي.';
+    }
+
+    async function saveUserQuestion() {
+      const { error } = await sb.from('graded_questions').insert({
+        category_id: userCatSelect.value,
+        owner_type: 'user',
+        owner_id: currentUser.id,
+        difficulty_order: Number(userOrder.value),
+        points: Number(userPoints.value),
+        question_text: userQText.value.trim(),
+        answer_text: userAText.value.trim(),
+        media_url: userMediaUrl.value.trim() || null,
+        media_type: userMediaUrl.value.trim() ? 'image' : 'none'
+      });
+      builderMsg.textContent = error ? error.message : 'تم حفظ سؤالك الخاص.';
+    }
+
+    function syncTeams() {
+      t1Label.textContent = team1Name.value || 'الفريق الأول';
+      t2Label.textContent = team2Name.value || 'الفريق الثاني';
+      t1Score.textContent = scores[0];
+      t2Score.textContent = scores[1];
+      activeTeamBadge.textContent = activeTeam === 1 ? t1Label.textContent : t2Label.textContent;
+    }
+
+    function switchTeam() {
+      activeTeam = activeTeam === 1 ? 2 : 1;
+      syncTeams();
+      if (timerMode === 'top10') startTimer(45, 'top10');
+      else startTimer(80, 'graded');
+    }
+
+    function startTimer(seconds, mode) {
+      clearInterval(timerInterval);
+      timerMode = mode;
+      timerSeconds = seconds;
+      timerPaused = false;
+      gradedExpired = false;
+      renderTimer();
+      timerInterval = setInterval(() => {
+        if (timerPaused) return;
+        timerSeconds--;
+        renderTimer();
+        if (timerSeconds <= 0) {
+          clearInterval(timerInterval);
+          if (mode === 'graded') {
+            gradedExpired = true;
+            gradedAText.classList.add('hidden');
+          } else {
+            switchTeam();
+          }
+        }
+      }, 1000);
+    }
+
+    function toggleTimer() { timerPaused = !timerPaused; }
+
+    function renderTimer() {
+      const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+      const s = String(timerSeconds % 60).padStart(2, '0');
+      timerDisplay.textContent = `${m}:${s}`;
+    }
+
+    async function startGradedRound() {
+      syncTeams();
+      scores = [0, 0];
+      const src = sourceSelect.value;
+      const { data } = await sb.from('graded_questions').select('*').eq('owner_type', src).order('difficulty_order').limit(6);
+      gradedList = data || [];
+      gradedStage.classList.remove('hidden');
+      top10Stage.classList.add('hidden');
+      revealAnswerBtn.classList.remove('hidden');
+      wrongTop10Btn.classList.add('hidden');
+      gradedButtons.innerHTML = gradedList.map((q, i) =>
+        `<button class="secondary" onclick="openGraded(${i})">سؤال ${q.difficulty_order} (${q.points}ن)</button>`
+      ).join('');
+      startTimer(80, 'graded');
+      showTab('play');
+    }
+
+    function openGraded(i) {
+      currentGraded = gradedList[i];
+      gradedQuestionBox.classList.remove('hidden');
+      gradedQText.textContent = currentGraded.question_text;
+      gradedAText.textContent = 'الإجابة: ' + currentGraded.answer_text;
+      gradedAText.classList.add('hidden');
+      gradedMedia.innerHTML = currentGraded.media_url ? `<img src="${currentGraded.media_url}" alt="media" />` : '';
+    }
+
+    function revealGradedAnswer() {
+      if (gradedExpired) return;
+      gradedAText.classList.remove('hidden');
+    }
+
+    function awardGraded(ok) {
+      if (ok && currentGraded) scores[activeTeam - 1] += currentGraded.points;
+      gradedQuestionBox.classList.add('hidden');
+      syncTeams();
+      switchTeam();
+    }
+
+    async function startTop10Round() {
+      syncTeams();
+      const { data: qs } = await sb.from('top10_questions').select('*').limit(1);
+      if (!qs || !qs.length) { alert('أضف سؤال توب 10 من قاعدة البيانات أولًا.'); return; }
+      top10CurrentId = qs[0].id;
+      top10Title.textContent = qs[0].title;
+      const { data: entries } = await sb.from('top10_entries').select('*').eq('top10_id', top10CurrentId).order('slot_number');
+      top10Entries = (entries || []).map(e => ({ ...e, revealed: false }));
+      gradedStage.classList.add('hidden');
+      top10Stage.classList.remove('hidden');
+      revealAnswerBtn.classList.add('hidden');
+      wrongTop10Btn.classList.remove('hidden');
+      renderTop10();
+      startTimer(45, 'top10');
+      showTab('play');
+    }
+
+    function renderTop10() {
+      top10Board.innerHTML = top10Entries.map((e, idx) => {
+        const cls = e.revealed ? (e.entry_kind === 'trap' ? 'slot trap' : 'slot revealed') : 'slot';
+        const label = e.revealed ? `${e.answer_text} (${e.points_delta > 0 ? '+' : ''}${e.points_delta})` : `خانة ${e.slot_number}`;
+        return `<div class="${cls}" onclick="revealTop10Slot(${idx})">${label}</div>`;
+      }).join('');
+    }
+
+    function revealTop10Slot(idx) {
+      const e = top10Entries[idx];
+      if (!e || e.revealed) return;
+      e.revealed = true;
+      scores[activeTeam - 1] += e.points_delta;
+      syncTeams();
+      renderTop10();
+      if (e.entry_kind === 'trap') {
+        switchTeam();
+      }
+    }
+
+    function checkTop10Guess() {
+      const g = top10Guess.value.trim().toLowerCase();
+      if (!g) return;
+      const idx = top10Entries.findIndex(e => !e.revealed && (
+        e.answer_text.toLowerCase().includes(g) || (e.aliases || []).some(a => a.toLowerCase().includes(g))
+      ));
+      if (idx >= 0) { revealTop10Slot(idx); top10Guess.value = ''; }
+      else wrongTop10Answer();
+    }
+
+    function wrongTop10Answer() {
+      switchTeam();
+    }
+
+    async function saveSessionHistory() {
+      if (!currentUser) return;
+      const { error } = await sb.from('game_sessions').insert({
+        user_id: currentUser.id,
+        mode_preset: presetSelect.value,
+        team1_name: t1Label.textContent,
+        team2_name: t2Label.textContent,
+        team1_score: scores[0],
+        team2_score: scores[1]
+      });
+      alert(error ? error.message : 'تم حفظ الجلسة في الألعاب السابقة.');
+    }
+
+    async function loadHistory() {
+      if (!currentUser) return;
+      const { data } = await sb.from('game_sessions').select('*').order('played_at', { ascending: false });
+      historyBody.innerHTML = (data || []).map(r =>
+        `<tr><td>${new Date(r.played_at).toLocaleString('ar-SA')}</td><td>${r.mode_preset}</td><td>${r.team1_name}: ${r.team1_score}</td><td>${r.team2_name}: ${r.team2_score}</td></tr>`
+      ).join('');
+    }
+
+    sb.auth.getSession().then(async ({ data }) => {
+      if (data.session) {
+        currentUser = data.session.user;
+        const { data: prof } = await sb.from('profiles').select('role').eq('id', currentUser.id).single();
+        currentRole = prof?.role || 'user';
+        updateAuthUI();
+      }
+    });
+  </script>
+</body>
+</html>
